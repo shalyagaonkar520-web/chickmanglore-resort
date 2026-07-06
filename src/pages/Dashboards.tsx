@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { Plus, Check, ClipboardCheck, LayoutGrid, Image, DollarSign, MapPin, Tag } from 'lucide-react';
+import { Plus, Check, ClipboardCheck, LayoutGrid, Image, DollarSign, MapPin, Tag, X, Edit, Trash } from 'lucide-react';
 
 // ==========================================
 // 1. HOST DASHBOARD (Preserved for compatibility)
@@ -17,7 +17,44 @@ export const HostDashboard: React.FC = () => {
 // 2. ADMIN DASHBOARD / PANEL
 // ==========================================
 export const AdminDashboard: React.FC = () => {
-  const { properties, addProperty, verifyProperty, addNotification } = useApp();
+  const { properties, addProperty, verifyProperty, deleteProperty, updateProperty, bookings, cancelBooking, addNotification } = useApp();
+
+  // Edit State
+  const [editingProperty, setEditingProperty] = useState<any | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editPrice, setEditPrice] = useState('');
+  const [editImage, setEditImage] = useState('');
+  const [editLocation, setEditLocation] = useState<'Chikmagalur' | 'Kalasa' | 'Kadur'>('Chikmagalur');
+  const [editAvailable, setEditAvailable] = useState(true);
+  const [editDesc, setEditDesc] = useState('');
+
+  const handleStartEdit = (p: any) => {
+    setEditingProperty(p);
+    setEditName(p.name);
+    setEditPrice(p.pricePerNight.toString());
+    setEditImage(p.image);
+    setEditLocation(p.location as any);
+    setEditAvailable(p.isAvailableToday);
+    setEditDesc(p.description);
+  };
+
+  const handleSaveEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingProperty) return;
+
+    const updated = {
+      ...editingProperty,
+      name: editName,
+      pricePerNight: parseInt(editPrice) || 3000,
+      image: editImage,
+      location: editLocation,
+      isAvailableToday: editAvailable,
+      description: editDesc
+    };
+
+    updateProperty(updated);
+    setEditingProperty(null);
+  };
 
   // New Stay Form State
   const [stayName, setStayName] = useState('');
@@ -331,12 +368,20 @@ export const AdminDashboard: React.FC = () => {
                       </div>
                     </div>
 
-                    <button 
-                      onClick={() => verifyProperty(prop.id)}
-                      className="bg-primary hover:bg-primary-hover text-white text-[10px] font-bold px-4 py-2.5 rounded-xl flex items-center gap-1 active:scale-95 transition-transform self-end sm:self-center cursor-pointer shadow"
-                    >
-                      <Check className="w-3.5 h-3.5" /> Approve & Verify
-                    </button>
+                    <div className="flex gap-2 self-end sm:self-center">
+                      <button 
+                        onClick={() => verifyProperty(prop.id)}
+                        className="bg-primary hover:bg-primary-hover text-white text-[10px] font-bold px-3.5 py-2 rounded-xl flex items-center gap-1 active:scale-95 transition-transform cursor-pointer shadow"
+                      >
+                        <Check className="w-3.5 h-3.5" /> Approve
+                      </button>
+                      <button 
+                        onClick={() => deleteProperty(prop.id)}
+                        className="bg-red-50 hover:bg-red-100 text-red-650 text-[10px] font-bold px-3.5 py-2 rounded-xl flex items-center gap-1 active:scale-95 transition-transform cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" /> Reject
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -348,14 +393,31 @@ export const AdminDashboard: React.FC = () => {
             <h3 className="text-base font-bold text-gray-905 dark:text-white border-b pb-3 mb-6">
               Verified Live Properties ({activeVerifiedStays.length})
             </h3>
-            
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-h-72 overflow-y-auto pr-1">
+                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-h-[350px] overflow-y-auto pr-1">
               {activeVerifiedStays.map(p => (
-                <div key={p.id} className="p-3 bg-gray-50/50 dark:bg-emerald-950/5 rounded-xl border border-gray-150/30 dark:border-emerald-950/10 flex items-center gap-2.5 text-xs">
-                  <img src={p.image} alt={p.name} className="w-12 h-10 rounded object-cover shrink-0" />
-                  <div className="flex flex-col gap-0.5 text-left">
-                    <span className="font-bold text-gray-805 dark:text-white line-clamp-1">{p.name}</span>
-                    <span className="text-[9px] text-gray-400">{p.location} • ₹{p.pricePerNight}/night</span>
+                <div key={p.id} className="p-3 bg-gray-55/50 dark:bg-emerald-950/5 rounded-2xl border border-gray-150/30 dark:border-emerald-950/10 flex items-center justify-between gap-2.5 text-xs">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <img src={p.image} alt={p.name} className="w-12 h-10 rounded-lg object-cover shrink-0" />
+                    <div className="flex flex-col gap-0.5 text-left min-w-0">
+                      <span className="font-bold text-gray-805 dark:text-white line-clamp-1">{p.name}</span>
+                      <span className="text-[9px] text-gray-400">{p.location} • ₹{p.pricePerNight}/night • {p.isAvailableToday ? 'Available' : 'Unavailable'}</span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button 
+                      onClick={() => handleStartEdit(p)}
+                      className="p-2 hover:bg-gray-100 dark:hover:bg-emerald-950/30 rounded-lg text-teal-700 dark:text-teal-400 cursor-pointer"
+                      title="Edit Resort"
+                    >
+                      <Edit className="w-4 h-4" />
+                    </button>
+                    <button 
+                      onClick={() => deleteProperty(p.id)}
+                      className="p-2 hover:bg-red-55 dark:hover:bg-red-950/20 rounded-lg text-red-500 cursor-pointer"
+                      title="Delete Resort"
+                    >
+                      <Trash className="w-4 h-4" />
+                    </button>
                   </div>
                 </div>
               ))}
@@ -365,6 +427,170 @@ export const AdminDashboard: React.FC = () => {
         </div>
 
       </div>
+
+      {/* Customer Booking Requests Log Section */}
+      <div className="bg-white dark:bg-card-dark p-6 rounded-[28px] border border-gray-150/40 dark:border-emerald-950/10 shadow-sm mt-10 text-left">
+        <h3 className="text-base font-bold text-gray-905 dark:text-white border-b pb-3 mb-6 flex items-center gap-2">
+          <ClipboardCheck className="w-5 h-5 text-primary" /> Customer Booking Requests Log
+        </h3>
+
+        {bookings.length === 0 ? (
+          <div className="text-center py-16 text-xs text-gray-400">
+            No booking requests have been received yet.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-left border-collapse">
+              <thead>
+                <tr className="border-b border-gray-100 dark:border-emerald-950/10 text-gray-400 uppercase font-bold text-[9px] tracking-wider">
+                  <th className="py-3 px-4">Booking ID</th>
+                  <th className="py-3 px-4">Customer Details</th>
+                  <th className="py-3 px-4">Resort / Item</th>
+                  <th className="py-3 px-4">Dates & Duration</th>
+                  <th className="py-3 px-4">Total Paid</th>
+                  <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4 text-center">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {bookings.map(bk => (
+                  <tr key={bk.id} className="border-b border-gray-100/50 dark:border-emerald-950/5 hover:bg-gray-50/20">
+                    <td className="py-4 px-4 font-mono font-bold text-teal-800 dark:text-teal-400">{bk.id}</td>
+                    <td className="py-4 px-4">
+                      <div className="flex flex-col">
+                        <span className="font-bold text-gray-805 dark:text-white">{bk.userName || 'Guest User'}</span>
+                        <span className="text-[10px] text-gray-450">{bk.userEmail || 'guest@example.com'}</span>
+                      </div>
+                    </td>
+                    <td className="py-4 px-4">
+                      <div className="flex items-center gap-2">
+                        <img src={bk.image} alt={bk.itemTitle} className="w-10 h-8 rounded object-cover shrink-0" />
+                        <span className="font-bold text-gray-805 dark:text-white">{bk.itemTitle}</span>
+                      </div>
+                    </td>
+                    <td className="py-4 px-4">
+                      <div className="flex flex-col">
+                        <span>{bk.details.startDate} to {bk.details.endDate}</span>
+                        <span className="text-[10px] text-gray-450">{bk.details.daysCount || 1} Days / {bk.details.guestsCount || 1} Guests</span>
+                      </div>
+                    </td>
+                    <td className="py-4 px-4 font-bold text-primary">₹{bk.pricePaid}</td>
+                    <td className="py-4 px-4">
+                      <span className="bg-emerald-100 text-emerald-805 dark:bg-emerald-950/20 dark:text-emerald-400 text-[9px] font-bold px-2 py-0.5 rounded-full">
+                        Confirmed
+                      </span>
+                    </td>
+                    <td className="py-4 px-4 text-center">
+                      <button
+                        onClick={() => cancelBooking(bk.id)}
+                        className="bg-red-50 hover:bg-red-100 text-red-650 text-[10px] font-bold px-3 py-1.5 rounded-xl transition-all cursor-pointer"
+                      >
+                        Cancel Request
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Edit Property Modal Overlay */}
+      {editingProperty && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-card-dark rounded-3xl border border-gray-150/40 dark:border-emerald-950/15 shadow-2xl p-6 max-w-md w-full flex flex-col gap-4 text-xs font-semibold text-gray-700 dark:text-gray-300">
+            <div className="flex justify-between items-center border-b pb-2">
+              <h3 className="text-base font-bold text-gray-905 dark:text-white flex items-center gap-1.5">
+                <Edit className="w-5 h-5 text-primary" /> Edit Resort Details
+              </h3>
+              <button onClick={() => setEditingProperty(null)} className="text-gray-400 hover:text-gray-650 cursor-pointer"><X className="w-5 h-5" /></button>
+            </div>
+
+            <form onSubmit={handleSaveEdit} className="flex flex-col gap-3 text-left">
+              <div className="flex flex-col gap-1">
+                <label className="text-[10px] uppercase font-bold text-primary">Resort Name</label>
+                <input 
+                  type="text" 
+                  required
+                  value={editName}
+                  onChange={e => setEditName(e.target.value)}
+                  className="w-full px-3 py-2.5 bg-gray-55/25 dark:bg-emerald-950/10 border border-gray-200 dark:border-emerald-950/20 rounded-xl focus:outline-none dark:text-white text-xs"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="flex flex-col gap-1">
+                  <label className="text-[10px] uppercase font-bold text-primary">Price / Night (₹)</label>
+                  <input 
+                    type="number" 
+                    required
+                    value={editPrice}
+                    onChange={e => setEditPrice(e.target.value)}
+                    className="w-full px-3 py-2.5 bg-gray-55/25 dark:bg-emerald-950/10 border border-gray-200 dark:border-emerald-950/20 rounded-xl focus:outline-none dark:text-white text-xs"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <label className="text-[10px] uppercase font-bold text-primary">Location Region</label>
+                  <select
+                    value={editLocation}
+                    onChange={e => setEditLocation(e.target.value as any)}
+                    className="w-full px-2 py-2.5 bg-gray-55/25 dark:bg-emerald-950/10 border border-gray-200 dark:border-emerald-950/20 rounded-xl focus:outline-none dark:text-white text-xs"
+                  >
+                    <option value="Chikmagalur">Chikmagalur</option>
+                    <option value="Kalasa">Kalasa</option>
+                    <option value="Kadur">Kadur</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label className="text-[10px] uppercase font-bold text-primary">Resort Image URL</label>
+                <input 
+                  type="text" 
+                  required
+                  value={editImage}
+                  onChange={e => setEditImage(e.target.value)}
+                  className="w-full px-3 py-2.5 bg-gray-55/25 dark:bg-emerald-950/10 border border-gray-200 dark:border-emerald-950/20 rounded-xl focus:outline-none dark:text-white font-mono text-[9px]"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label className="text-[10px] uppercase font-bold text-primary">Description</label>
+                <textarea 
+                  rows={3}
+                  value={editDesc}
+                  onChange={e => setEditDesc(e.target.value)}
+                  className="w-full px-3 py-2 bg-gray-55/25 dark:bg-emerald-950/10 border border-gray-200 dark:border-emerald-950/20 rounded-xl focus:outline-none dark:text-white resize-none text-xs"
+                />
+              </div>
+
+              <div className="flex items-center justify-between py-2 border-t border-b border-gray-100 dark:border-emerald-950/10">
+                <label className="text-[10px] uppercase font-bold text-primary">Is Resort Available Today</label>
+                <button
+                  type="button"
+                  onClick={() => setEditAvailable(!editAvailable)}
+                  className={`w-12 h-6 rounded-full p-0.5 transition-colors duration-300 focus:outline-none cursor-pointer ${
+                    editAvailable ? 'bg-primary' : 'bg-gray-300'
+                  }`}
+                >
+                  <div className={`w-5 h-5 rounded-full bg-white shadow-md transform transition-transform duration-300 ${
+                    editAvailable ? 'translate-x-6' : 'translate-x-0'
+                  }`} />
+                </button>
+              </div>
+
+              <button
+                type="submit"
+                className="w-full bg-primary hover:bg-primary-hover text-white py-3 rounded-xl font-bold shadow-lg shadow-primary/10 active:scale-98 transition-transform mt-2 cursor-pointer"
+              >
+                Save Changes
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

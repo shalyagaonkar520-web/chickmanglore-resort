@@ -14,9 +14,11 @@ import { MapExplore } from './pages/MapExplore';
 import { AISuite } from './pages/AISuite';
 import { Profile } from './pages/Profile';
 import { AdminDashboard } from './pages/Dashboards';
+import { PartnerWithUs } from './pages/PartnerWithUs';
+
 
 // Icons
-import { Leaf, Bell, Sun, Moon, Home as HomeIcon, User, MessageSquare, Send, X, Compass, Menu, LogOut, Shield } from 'lucide-react';
+import { Leaf, Bell, Sun, Moon, Home as HomeIcon, User, MessageSquare, Send, X, Compass, Menu, LogOut, Shield, Building } from 'lucide-react';
 
 function App() {
   const { 
@@ -30,7 +32,7 @@ function App() {
 
   // Custom Animated Router State
   const [screen, setScreen] = useState<
-    'splash' | 'login' | 'home' | 'details' | 'rentals' | 'packages' | 'booking' | 'map' | 'ai-suite' | 'profile' | 'admin'
+    'splash' | 'login' | 'home' | 'details' | 'rentals' | 'packages' | 'booking' | 'map' | 'ai-suite' | 'profile' | 'admin' | 'partner'
   >('splash');
   
   const [selectedPropertyId, setSelectedPropertyId] = useState<string>('stay-1');
@@ -136,6 +138,7 @@ function App() {
                 {/* Desktop Navigation Links */}
                 <nav className="hidden md:flex items-center gap-8 text-xs font-bold uppercase tracking-widest text-gray-650 dark:text-gray-300">
                   <button onClick={() => setScreen('home')} className={`hover:text-primary transition-colors ${screen === 'home' || screen === 'details' || screen === 'booking' ? 'text-primary border-b-2 border-primary pb-1' : ''}`}>Explore Stays</button>
+                  <button onClick={() => setScreen('partner')} className={`hover:text-primary transition-colors ${screen === 'partner' ? 'text-primary border-b-2 border-primary pb-1' : ''}`}>List Your Resort</button>
                   <button onClick={() => setScreen('profile')} className={`hover:text-primary transition-colors ${screen === 'profile' ? 'text-primary border-b-2 border-primary pb-1' : ''}`}>Profile & Bookings</button>
                   {currentUser?.role === 'admin' && (
                     <button onClick={() => setScreen('admin')} className={`hover:text-primary transition-colors ${screen === 'admin' ? 'text-primary border-b-2 border-primary pb-1' : ''}`}>Admin Panel</button>
@@ -260,6 +263,16 @@ function App() {
                           Personal Profile
                         </button>
 
+                        <button 
+                          onClick={() => handleSidebarNav('partner')} 
+                          className={`flex items-center gap-3 px-3 py-2 rounded-xl text-left transition-colors ${
+                            screen === 'partner' ? 'bg-primary/10 text-primary' : 'hover:bg-gray-50 dark:hover:bg-emerald-950/10'
+                          }`}
+                        >
+                          <Building className="w-4.5 h-4.5 shrink-0" />
+                          List Your Resort
+                        </button>
+
                         {currentUser?.role === 'admin' && (
                           <button 
                             onClick={() => handleSidebarNav('admin')} 
@@ -314,6 +327,7 @@ function App() {
                   onSelectProperty={navigateToPropertyDetails} 
                   onNavigateToCategory={() => {}} // dummy parameter
                   onNavigateToMap={() => setScreen('map')}
+                  onNavigateToPartner={() => setScreen('partner')}
                 />
               )}
               {screen === 'details' && (
@@ -356,6 +370,12 @@ function App() {
                     logout();
                     setScreen('login');
                   }}
+                />
+              )}
+              {screen === 'partner' && (
+                <PartnerWithUs 
+                  onBack={() => setScreen('home')} 
+                  onNavigateToAdmin={currentUser?.role === 'admin' ? () => setScreen('admin') : undefined}
                 />
               )}
               {screen === 'admin' && (

@@ -1,6 +1,18 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { propertiesData, bikesData, safarisData, packagesData } from '../data/mockData';
 import type { Property, Bike, JeepSafari, TourPackage } from '../data/mockData';
+import { db, isConfigValid } from '../firebase';
+import {
+  collection,
+  doc,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  onSnapshot,
+  writeBatch,
+  query,
+  orderBy
+} from 'firebase/firestore';
 
 export interface User {
   name: string;
@@ -27,6 +39,8 @@ export interface Booking {
     bikeId?: string;
   };
   checklist: { task: string; completed: boolean }[];
+  userEmail?: string;
+  userName?: string;
 }
 
 export interface Notification {
@@ -54,13 +68,15 @@ interface AppContextType {
     checkOut: string;
     guests: number;
   };
-  login: (email: string, role: 'guest' | 'host' | 'admin') => void;
+  login: (email: string, role: 'guest' | 'host' | 'admin', displayName?: string) => void;
   logout: () => void;
   toggleWishlist: (propertyId: string) => void;
   addBooking: (booking: Omit<Booking, 'id' | 'bookingDate' | 'checklist'>) => string;
   cancelBooking: (bookingId: string) => void;
   addProperty: (property: Omit<Property, 'id' | 'rating' | 'reviewsCount' | 'isVerified'>) => void;
   verifyProperty: (propertyId: string) => void;
+  deleteProperty: (propertyId: string) => void;
+  updateProperty: (updated: Property) => void;
   addWalletFunds: (amount: number) => void;
   setDarkMode: (value: boolean) => void;
   setSearchFilter: React.Dispatch<React.SetStateAction<{
@@ -75,6 +91,9 @@ interface AppContextType {
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
+// Helper: Check if Firestore is available
+const useFirestore = isConfigValid && db !== null;
+
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   // Persistence Loading
   const [currentUser, setCurrentUser] = useState<User | null>(() => {
@@ -88,6 +107,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   });
 
+  // Properties: start with localStorage, then switch to Firestore snapshot
   const [properties, setProperties] = useState<Property[]>(() => {
     const saved = localStorage.getItem('ms_properties');
     if (saved) {
@@ -100,6 +120,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return propertiesData;
   });
 
+  // Bookings: start with localStorage, then switch to Firestore snapshot
   const [bookings, setBookings] = useState<Booking[]>(() => {
     const saved = localStorage.getItem('ms_bookings');
     return saved ? JSON.parse(saved) : [];
@@ -144,7 +165,65 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     guests: 1
   });
 
-  // Sync to Local Storage
+  // Track whether Firestore snapshots have initialized (to prevent localStorage overwrites)
+  const firestoreInitialized = useRef(false);
+  const seededRef = useRef(false);
+
+  // ===== FIRESTORE REAL-TIME LISTENERS =====
+  useEffect(() => {
+    if (!useFirestore || !db) return;
+
+    console.log('🔥 Setting up Firestore real-time listeners...');
+
+    // Listen to properties collection
+    const propertiesRef = collection(db, 'properties');
+    const unsubProperties = onSnapshot(propertiesRef, async (snapshot) => {
+      const docs = snapshot.docs.map(d => ({ ...d.data(), id: d.id } as Property));
+
+      // Seed mock data if Firestore is empty (first-time setup)
+      if (docs.length === 0 && !seededRef.current) {
+        seededRef.current = true;
+        console.log('🌱 Seeding Firestore with mock properties data...');
+        try {
+          const batch = writeBatch(db);
+          propertiesData.forEach(prop => {
+            const docRef = doc(db, 'properties', prop.id);
+            batch.set(docRef, prop);
+          });
+          await batch.commit();
+          console.log('✅ Mock properties seeded successfully!');
+        } catch (err) {
+          console.error('❌ Failed to seed properties:', err);
+        }
+        return; // The onSnapshot will fire again after seeding
+      }
+
+      if (docs.length > 0) {
+        firestoreInitialized.current = true;
+        setProperties(docs);
+        console.log(`📦 Properties synced: ${docs.length} items`);
+      }
+    }, (error) => {
+      console.error('❌ Firestore properties listener error:', error);
+    });
+
+    // Listen to bookings collection
+    const bookingsRef = collection(db, 'bookings');
+    const unsubBookings = onSnapshot(bookingsRef, (snapshot) => {
+      const docs = snapshot.docs.map(d => ({ ...d.data(), id: d.id } as Booking));
+      setBookings(docs);
+      console.log(`📦 Bookings synced: ${docs.length} items`);
+    }, (error) => {
+      console.error('❌ Firestore bookings listener error:', error);
+    });
+
+    return () => {
+      unsubProperties();
+      unsubBookings();
+    };
+  }, []);
+
+  // ===== LOCAL STORAGE SYNC (fallback when Firestore is not available) =====
   useEffect(() => {
     if (currentUser) {
       localStorage.setItem('ms_user', JSON.stringify(currentUser));
@@ -154,11 +233,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [currentUser]);
 
   useEffect(() => {
-    localStorage.setItem('ms_properties', JSON.stringify(properties));
+    // Only write to localStorage when NOT using Firestore, or before Firestore initializes
+    if (!useFirestore || !firestoreInitialized.current) {
+      localStorage.setItem('ms_properties', JSON.stringify(properties));
+    }
   }, [properties]);
 
   useEffect(() => {
-    localStorage.setItem('ms_bookings', JSON.stringify(bookings));
+    if (!useFirestore) {
+      localStorage.setItem('ms_bookings', JSON.stringify(bookings));
+    }
   }, [bookings]);
 
   useEffect(() => {
@@ -179,7 +263,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [darkMode]);
 
   // Auth Operations
-  const login = (email: string, role: 'guest' | 'host' | 'admin') => {
+  const login = (email: string, role: 'guest' | 'host' | 'admin', displayName?: string) => {
     const nameMap: Record<string, string> = {
       guest: 'Rohan Sharma',
       host: 'Uncle Prakash (Host)',
@@ -192,7 +276,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
 
     setCurrentUser({
-      name: nameMap[role],
+      name: displayName || nameMap[role],
       email: email,
       role: role,
       walletBalance: role === 'guest' ? 5000 : 185000,
@@ -262,10 +346,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...newB,
       id,
       bookingDate: date,
-      checklist: (defaultChecklistMap[newB.type] || []).map(task => ({ task, completed: false }))
+      checklist: (defaultChecklistMap[newB.type] || []).map(task => ({ task, completed: false })),
+      userEmail: currentUser?.email || 'guest@example.com',
+      userName: currentUser?.name || 'Guest User'
     };
 
-    setBookings(prev => [booking, ...prev]);
+    // Write to Firestore if available
+    if (useFirestore && db) {
+      const bookingDocRef = doc(db, 'bookings', id);
+      setDoc(bookingDocRef, booking).catch(err =>
+        console.error('❌ Failed to write booking to Firestore:', err)
+      );
+    } else {
+      setBookings(prev => [booking, ...prev]);
+    }
 
     // Debit Wallet if guest uses wallet funds (just simulation, otherwise processed as card payment)
     if (currentUser && currentUser.walletBalance >= booking.pricePaid) {
@@ -288,7 +382,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const booking = bookings.find(b => b.id === bookingId);
     if (!booking) return;
 
-    setBookings(prev => prev.filter(b => b.id !== bookingId));
+    // Delete from Firestore if available
+    if (useFirestore && db) {
+      const bookingDocRef = doc(db, 'bookings', bookingId);
+      deleteDoc(bookingDocRef).catch(err =>
+        console.error('❌ Failed to delete booking from Firestore:', err)
+      );
+    } else {
+      setBookings(prev => prev.filter(b => b.id !== bookingId));
+    }
 
     // Refund 80% to Wallet simulation
     if (currentUser) {
@@ -307,7 +409,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Host Add Property
   const addProperty = (newProp: Omit<Property, 'id' | 'rating' | 'reviewsCount' | 'isVerified'>) => {
-    const id = 'stay-' + (properties.length + 1);
+    const id = 'stay-' + Date.now() + '-' + Math.random().toString(36).substring(2, 7);
     const added: Property = {
       ...newProp,
       id,
@@ -315,13 +417,60 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       reviewsCount: 0,
       isVerified: false // Admin must approve
     };
-    setProperties(prev => [added, ...prev]);
+
+    // Write to Firestore if available
+    if (useFirestore && db) {
+      const propDocRef = doc(db, 'properties', id);
+      setDoc(propDocRef, added).catch(err =>
+        console.error('❌ Failed to add property to Firestore:', err)
+      );
+    } else {
+      setProperties(prev => [added, ...prev]);
+    }
+
     addNotification('Property Added!', 'Submitted for Admin verification check.', 'success');
   };
 
   const verifyProperty = (propertyId: string) => {
-    setProperties(prev => prev.map(p => p.id === propertyId ? { ...p, isVerified: true } : p));
+    // Update in Firestore if available
+    if (useFirestore && db) {
+      const propDocRef = doc(db, 'properties', propertyId);
+      updateDoc(propDocRef, { isVerified: true }).catch(err =>
+        console.error('❌ Failed to verify property in Firestore:', err)
+      );
+    } else {
+      setProperties(prev => prev.map(p => p.id === propertyId ? { ...p, isVerified: true } : p));
+    }
+
     addNotification('Listing Approved', 'Property approved and verified successfully!', 'success');
+  };
+
+  const deleteProperty = (propertyId: string) => {
+    // Delete from Firestore if available
+    if (useFirestore && db) {
+      const propDocRef = doc(db, 'properties', propertyId);
+      deleteDoc(propDocRef).catch(err =>
+        console.error('❌ Failed to delete property from Firestore:', err)
+      );
+    } else {
+      setProperties(prev => prev.filter(p => p.id !== propertyId));
+    }
+
+    addNotification('Listing Removed', 'Property deleted successfully.', 'info');
+  };
+
+  const updateProperty = (updated: Property) => {
+    // Update in Firestore if available
+    if (useFirestore && db) {
+      const propDocRef = doc(db, 'properties', updated.id);
+      setDoc(propDocRef, updated).catch(err =>
+        console.error('❌ Failed to update property in Firestore:', err)
+      );
+    } else {
+      setProperties(prev => prev.map(p => p.id === updated.id ? updated : p));
+    }
+
+    addNotification('Listing Updated', `"${updated.name}" details updated successfully.`, 'success');
   };
 
   // Add Funds
@@ -372,6 +521,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       cancelBooking,
       addProperty,
       verifyProperty,
+      deleteProperty,
+      updateProperty,
       addWalletFunds,
       setDarkMode,
       setSearchFilter,

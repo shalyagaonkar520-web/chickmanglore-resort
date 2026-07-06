@@ -6,9 +6,10 @@ interface HomeProps {
   onSelectProperty: (id: string) => void;
   onNavigateToCategory: (category: 'stay' | 'bike' | 'safari' | 'package') => void; // kept for TS compatibility
   onNavigateToMap: () => void;
+  onNavigateToPartner?: () => void;
 }
 
-export const Home: React.FC<HomeProps> = ({ onSelectProperty, onNavigateToMap }) => {
+export const Home: React.FC<HomeProps> = ({ onSelectProperty, onNavigateToMap, onNavigateToPartner }) => {
   const { properties, wishlist, toggleWishlist, searchFilter, setSearchFilter } = useApp();
   
   // Mobile filter states
@@ -31,8 +32,13 @@ export const Home: React.FC<HomeProps> = ({ onSelectProperty, onNavigateToMap })
     });
   };
 
-  // Stays filter logic (Location + Type + Search query)
+  // Stays filter logic (Location + Type + Search query + Verification check)
   const filteredProperties = properties.filter(prop => {
+    // 0. Only show verified properties to public users
+    if (!prop.isVerified) {
+      return false;
+    }
+
     // 1. Location highlight box filter
     if (selectedLocation && prop.location !== selectedLocation) {
       return false;
@@ -370,6 +376,34 @@ export const Home: React.FC<HomeProps> = ({ onSelectProperty, onNavigateToMap })
           })}
         </div>
       </main>
+
+      {/* Partner With Us CTA Banner */}
+      <section className="max-w-7xl mx-auto w-full px-6 mt-16 mb-8 page-transition">
+        <div className="relative rounded-[32px] overflow-hidden bg-emerald-950 text-white p-8 md:p-12 shadow-2xl flex flex-col md:flex-row md:items-center justify-between gap-6 border border-emerald-900/30">
+          {/* Decorative background gradients */}
+          <div className="absolute inset-0 bg-gradient-to-r from-primary/30 to-secondary/20 pointer-events-none" />
+          <div className="absolute -right-16 -top-16 w-64 h-64 bg-secondary rounded-full filter blur-3xl opacity-20 pointer-events-none animate-pulse" style={{ animationDuration: '6s' }} />
+          
+          <div className="relative z-10 flex flex-col gap-2 max-w-xl text-left">
+            <span className="text-[10px] md:text-xs font-bold uppercase tracking-widest text-teal-300 bg-white/10 px-3.5 py-1 rounded-full w-fit border border-white/10">
+              Host Partnership
+            </span>
+            <h3 className="text-xl md:text-3xl font-display font-extrabold tracking-tight">
+              Own a Resort or Homestay in Malnad?
+            </h3>
+            <p className="text-xs md:text-sm text-gray-300 leading-relaxed">
+              Partner with us to reach more customers and grow your business. Show your property to thousands of coffee enthusiasts and nature travelers. Set your rates, manage listings, and receive direct approval.
+            </p>
+          </div>
+
+          <button 
+            onClick={onNavigateToPartner}
+            className="relative z-10 bg-primary hover:bg-primary-hover text-white text-xs font-bold uppercase tracking-widest px-6 py-4 rounded-2xl shadow-xl shadow-primary/20 active:scale-98 transition-all shrink-0 w-fit cursor-pointer border border-white/10"
+          >
+            Partner With Us
+          </button>
+        </div>
+      </section>
     </div>
   );
 };
